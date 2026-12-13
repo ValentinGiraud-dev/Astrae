@@ -5,8 +5,9 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "format": "prettier --write .",
     "lint": "oxlint",
+    "build": "tsc -b && vite build",
     "preview": "vite preview"
   },
   "dependencies": {
@@ -24,6 +25,8 @@
     "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.3.0",
     "oxlint": "^1.94.0",
+    "prettier": "3.10.2",
+    "prettier-plugin-glsl": "^0.3.1",
     "typescript": "~7.0.2",
     "vite": "^8.4.0",
     "vite-plugin-glsl": "^1.6.4"
