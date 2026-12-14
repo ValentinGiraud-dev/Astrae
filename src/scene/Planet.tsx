@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
 import { MathUtils, Mesh } from "three";
 import { generatePlanet } from "../generation/seed";
+import { createNoise } from "../generation/noise";
+import { getElevation } from "../generation/elevation";
 import { createCubeSphereGeometry } from "./cubeSphereGeometry";
 
 const MIN_SEGMENTS = 8;
@@ -16,6 +18,23 @@ function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, Math.round(value)));
 }
 
+/** Les réglages communs à une couche de bruit fractal, pour leva. */
+function noiseLayerControls(defaults: {
+  strength: number;
+  frequency: number;
+  octaves: number;
+  persistence: number;
+  lacunarity: number;
+}) {
+  return {
+    strength: { value: defaults.strength, min: 0, max: 0.3, step: 0.005 },
+    frequency: { value: defaults.frequency, min: 0.1, max: 10, step: 0.1 },
+    octaves: { value: defaults.octaves, min: 1, max: 10, step: 1 },
+    persistence: { value: defaults.persistence, min: 0, max: 1, step: 0.05 },
+    lacunarity: { value: defaults.lacunarity, min: 1, max: 4, step: 0.1 },
+  };
+}
+
 type SphereType = "cube" | "uv";
 
 type PlanetProps = {
@@ -24,7 +43,7 @@ type PlanetProps = {
   seed?: number;
 };
 
-function Planet({ segments = 32, resolution = 32, seed = 0 }: PlanetProps) {
+function Planet({ segments = 32, resolution = 128, seed = 0 }: PlanetProps) {
   const mesh = useRef<Mesh>(null);
 
   const {
@@ -71,13 +90,40 @@ function Planet({ segments = 32, resolution = 32, seed = 0 }: PlanetProps) {
     },
   });
 
-  // Recalculé seulement quand la seed change, pas à chaque rendu.
-  const planet = useMemo(() => generatePlanet(currentSeed), [currentSeed]);
+  // Deux dossiers leva : un par couche de bruit.
+  const continents = useControls("Continents", {
+    ...noiseLayerControls({
+      strength: 0.1,
+      frequency: 1.2,
+      octaves: 5,
+      persistence: 0.5,
+      lacunarity: 2,
+    }),
+    seaLevel: { value: 0, min: -1, max: 1, step: 0.01 },
+  });
 
-  // La géométrie n'est reconstruite que si la résolution ou le rayon change.
+  const mountains = useControls("Montagnes", {
+    ...noiseLayerControls({
+      strength: 0.04,
+      frequency: 2,
+      octaves: 4,
+      persistence: 0.45,
+      lacunarity: 2.2,
+    }),
+    maskBlend: { value: 0.3, min: 0.01, max: 1, step: 0.01 },
+  });
+
+  // Recalculés seulement quand la seed change, pas à chaque rendu.
+  const planet = useMemo(() => generatePlanet(currentSeed), [currentSeed]);
+  const noise = useMemo(() => createNoise(currentSeed), [currentSeed]);
+
+  // La géométrie n'est reconstruite que si un de ses paramètres change.
   const cubeSphereGeometry = useMemo(
-    () => createCubeSphereGeometry(currentResolution, planet.radius),
-    [currentResolution, planet.radius],
+    () =>
+      createCubeSphereGeometry(currentResolution, planet.radius, (x, y, z) =>
+        getElevation(x, y, z, noise, { continents, mountains }),
+      ),
+    [currentResolution, planet.radius, noise, continents, mountains],
   );
 
   // Libère la mémoire GPU de l'ancienne géométrie quand elle est remplacée (R3F ne le fait pas pour nous).
