@@ -11,8 +11,8 @@ const FACE_DIRECTIONS = [
 ] as const;
 
 /**
- * Hauteur du terrain pour une direction (x, y, z) de longueur 1.
- * En fraction du rayon : 0 = surface de la sphère, 0.1 = 10 % plus haut.
+ * Altitude du terrain pour une direction (x, y, z) de longueur 1.
+ * En fraction du rayon : 0 = niveau de la mer, 0.1 = 10 % plus haut, négatif = sous la mer.
  */
 export type HeightFunction = (x: number, y: number, z: number) => number;
 
@@ -43,6 +43,8 @@ export type CubeSphereData = {
   positions: Float32Array;
   /** [nx0, ny0, nz0, …] : la normale (direction « vers l'extérieur », longueur 1) de chaque sommet. */
   normals: Float32Array;
+  /** [e0, e1, …] : l'altitude brute de chaque sommet (négative sous la mer = profondeur). */
+  elevations: Float32Array;
   /** 3 indices de sommets par triangle, dans le sens antihoraire vu de l'extérieur. */
   indices: Uint32Array;
 };
@@ -69,6 +71,8 @@ export function createCubeSphere(
 
   const positions = new Float32Array(faceCount * pointsPerFace * 3);
   const normals = new Float32Array(positions.length);
+  // Une seule valeur par sommet : son altitude.
+  const elevations = new Float32Array(faceCount * pointsPerFace);
   // 2 triangles par carré, 3 indices par triangle.
   const indices = new Uint32Array(faceCount * quadsPerSide * quadsPerSide * 6);
 
@@ -83,14 +87,22 @@ export function createCubeSphere(
   const tangentA = new Vector3();
   const tangentB = new Vector3();
 
-  /** Place dans `target` le point du terrain dans la direction `direction` (modifiée sur place). */
-  function toSurface(direction: Vector3, target: Vector3): Vector3 {
+  /**
+   * Place dans `target` le point du terrain dans la direction `direction` (modifiée sur place),
+   * et renvoie l'altitude brute à cet endroit.
+   */
+  function toSurface(direction: Vector3, target: Vector3): number {
     direction.normalize();
-    const height = getHeight(direction.x, direction.y, direction.z);
-    return target.copy(direction).multiplyScalar(radius * (1 + height));
+    const elevation = getHeight(direction.x, direction.y, direction.z);
+    // Sous la mer (altitude < 0), la surface reste au rayon de base : les océans sont plats.
+    // L'altitude brute, elle, garde la profondeur pour plus tard (couleurs).
+    const height = Math.max(0, elevation);
+    target.copy(direction).multiplyScalar(radius * (1 + height));
+    return elevation;
   }
 
-  let p = 0; // position d'écriture dans `positions`
+  let p = 0; // position d'écriture dans `positions` et `normals`
+  let v = 0; // numéro du sommet en cours, position d'écriture dans `elevations`
   let t = 0; // position d'écriture dans `indices`
 
   FACE_DIRECTIONS.forEach((localUp, face) => {
@@ -117,7 +129,7 @@ export function createCubeSphere(
           .normalize();
 
         // Le sommet : on le pousse le long de sa direction, de rayon × (1 + hauteur).
-        toSurface(point, surface);
+        elevations[v++] = toSurface(point, surface);
         positions[p] = surface.x;
         positions[p + 1] = surface.y;
         positions[p + 2] = surface.z;
@@ -158,5 +170,5 @@ export function createCubeSphere(
     }
   });
 
-  return { positions, normals, indices };
+  return { positions, normals, elevations, indices };
 }

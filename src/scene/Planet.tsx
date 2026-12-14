@@ -1,11 +1,15 @@
 import { useControls } from "leva";
-import { useEffect, useMemo, useRef } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef } from "react";
 import { useFrame } from "@react-three/fiber";
-import { MathUtils, Mesh } from "three";
+import { Group, MathUtils } from "three";
 import { generatePlanet } from "../generation/seed";
 import { createNoise } from "../generation/noise";
 import { getElevation } from "../generation/elevation";
-import { createCubeSphereGeometry } from "./cubeSphereGeometry";
+import { createCubeSphere } from "../generation/sphere";
+import { createVertexColors } from "../generation/colors";
+import { usePaletteControls } from "../ui/usePaletteControls";
+import { createCubeSphereGeometry, setVertexColors } from "./cubeSphereGeometry";
+import Ocean from "./Ocean";
 
 const MIN_SEGMENTS = 8;
 const MAX_SEGMENTS = 128;
@@ -44,7 +48,8 @@ type PlanetProps = {
 };
 
 function Planet({ segments = 32, resolution = 128, seed = 0 }: PlanetProps) {
-  const mesh = useRef<Mesh>(null);
+  // Le groupe contient le terrain et l'océan : ils tournent ensemble.
+  const planetGroup = useRef<Group>(null);
 
   const {
     wireframe,
@@ -117,34 +122,64 @@ function Planet({ segments = 32, resolution = 128, seed = 0 }: PlanetProps) {
   const planet = useMemo(() => generatePlanet(currentSeed), [currentSeed]);
   const noise = useMemo(() => createNoise(currentSeed), [currentSeed]);
 
-  // La géométrie n'est reconstruite que si un de ses paramètres change.
-  const cubeSphereGeometry = useMemo(
+  const { palette, ocean } = usePaletteControls();
+
+  // Le relief (positions, normales, altitudes) n'est recalculé que si un de ses paramètres change.
+  const terrain = useMemo(
     () =>
-      createCubeSphereGeometry(currentResolution, planet.radius, (x, y, z) =>
+      createCubeSphere(currentResolution, planet.radius, (x, y, z) =>
         getElevation(x, y, z, noise, { continents, mountains }),
       ),
     [currentResolution, planet.radius, noise, continents, mountains],
   );
+
+  const cubeSphereGeometry = useMemo(() => createCubeSphereGeometry(terrain), [terrain]);
+
+  // Les couleurs dépendent du relief ET de la palette. Changer une couleur dans leva ne refait
+  // que ce calcul (rapide), pas tout le relief (lent).
+  const colors = useMemo(
+    () => createVertexColors(terrain.positions, terrain.elevations, noise, palette),
+    [terrain, noise, palette],
+  );
+
+  // useLayoutEffect : appliqué avant que l'image suivante soit dessinée, donc jamais de planète sans couleurs.
+  useLayoutEffect(() => setVertexColors(cubeSphereGeometry, colors), [cubeSphereGeometry, colors]);
 
   // Libère la mémoire GPU de l'ancienne géométrie quand elle est remplacée (R3F ne le fait pas pour nous).
   useEffect(() => () => cubeSphereGeometry.dispose(), [cubeSphereGeometry]);
 
   // delta = secondes écoulées depuis l'image précédente : même vitesse à 60 Hz ou 120 Hz.
   useFrame((_, delta) => {
-    if (!mesh.current) return;
-    mesh.current.rotation.y += rotationSpeed * delta;
+    if (!planetGroup.current) return;
+    planetGroup.current.rotation.y += rotationSpeed * delta;
   });
 
   return (
-    <mesh ref={mesh} rotation-x={AXIAL_TILT}>
-      {sphereType === "cube" ? (
-        // <primitive> branche un objet three.js existant ; R3F ne le détruit pas au démontage.
-        <primitive object={cubeSphereGeometry} attach="geometry" />
-      ) : (
-        <sphereGeometry args={[planet.radius, segmentCount, segmentCount]} />
+    <group ref={planetGroup} rotation-x={AXIAL_TILT}>
+      <mesh>
+        {sphereType === "cube" ? (
+          // <primitive> branche un objet three.js existant ; R3F ne le détruit pas au démontage.
+          <primitive object={cubeSphereGeometry} attach="geometry" />
+        ) : (
+          <sphereGeometry args={[planet.radius, segmentCount, segmentCount]} />
+        )}
+        {/* vertexColors (cube-sphere) : la couleur vient de l'attribut `color` des sommets, et le blanc
+          évite de la teinter (elle est multipliée par la couleur du matériau). La sphère UV n'a pas
+          de couleurs par sommet : elle garde la couleur unie tirée de la seed.
+          `key` recrée le matériau quand on change de type : three.js ne recompile pas son shader
+          tout seul si on active ou désactive vertexColors après coup. */}
+        <meshStandardMaterial
+          key={sphereType}
+          vertexColors={sphereType === "cube"}
+          color={sphereType === "cube" ? "white" : planet.color}
+          wireframe={wireframe}
+        />
+      </mesh>
+      {/* L'eau n'a de sens que sur la cube-sphere, qui a des océans. */}
+      {sphereType === "cube" && (
+        <Ocean radius={planet.radius} color={ocean.waterColor} opacity={ocean.opacity} />
       )}
-      <meshStandardMaterial color={planet.color} wireframe={wireframe} />
-    </mesh>
+    </group>
   );
 }
 

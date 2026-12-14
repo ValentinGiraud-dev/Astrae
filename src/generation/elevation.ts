@@ -77,8 +77,11 @@ function ridgedFbm(
 }
 
 /**
- * Hauteur du terrain au point (x, y, z) de la sphère UNITÉ (direction normalisée).
- * Renvoie une hauteur en fraction du rayon : 0 = niveau de la mer, 0.05 = 5 % au-dessus.
+ * Altitude du terrain au point (x, y, z) de la sphère UNITÉ (direction normalisée).
+ * En fraction du rayon : 0 = niveau de la mer, 0.05 = 5 % au-dessus, -0.03 = 3 % sous la mer.
+ *
+ * C'est l'altitude « brute » : elle est négative sous la mer, ce qui donne la profondeur de l'océan
+ * (utile pour la couleur). Pour la FORME de la planète, createCubeSphere la coupe à 0 : océans plats.
  */
 export function getElevation(
   x: number,
@@ -87,14 +90,16 @@ export function getElevation(
   noise: NoiseFunction3D,
   { continents, mountains }: TerrainSettings,
 ): number {
-  // 1. Continents : fBm basse fréquence, coupé au niveau de la mer -> océans plats.
+  // 1. Continents : fBm basse fréquence. Sous le niveau de la mer, la valeur est négative.
   const continent = fbm(noise, x, y, z, continents);
-  const aboveSea = Math.max(0, continent - continents.seaLevel);
-  const continentHeight = aboveSea * continents.strength;
+  const relativeToSea = continent - continents.seaLevel;
+  const continentHeight = relativeToSea * continents.strength;
 
-  // 2. Masque : 0 dans l'océan et sur la côte, monte jusqu'à 1 en s'éloignant de la côte.
-  const mask = MathUtils.smoothstep(aboveSea, 0, mountains.maskBlend);
-  if (mask === 0) return continentHeight; // pas de montagnes ici : on évite un calcul inutile
+  // Sous la mer : pas de montagnes, on renvoie directement la profondeur.
+  if (relativeToSea <= 0) return continentHeight;
+
+  // 2. Masque : 0 sur la côte, monte jusqu'à 1 en s'éloignant de la côte.
+  const mask = MathUtils.smoothstep(relativeToSea, 0, mountains.maskBlend);
 
   // 3. Montagnes : ridged fBm, uniquement là où le masque le permet.
   const ridges = ridgedFbm(
