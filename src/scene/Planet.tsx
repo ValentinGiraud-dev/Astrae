@@ -11,6 +11,7 @@ import { usePaletteControls } from "../ui/usePaletteControls";
 import { useLightingControls } from "../ui/useLightingControls";
 import { createCubeSphereGeometry, setVertexColors } from "./cubeSphereGeometry";
 import Ocean from "./Ocean";
+import Atmosphere from "./Atmosphere";
 import PlanetShaderMaterial from "./PlanetShaderMaterial";
 
 const MIN_SEGMENTS = 8;
@@ -232,6 +233,7 @@ function Planet({ segments = 32, resolution = 128, seed = 0 }: PlanetProps) {
       {sphereType === "cube" && !useGpu && (
         <Ocean radius={planet.radius} color={ocean.waterColor} opacity={ocean.opacity} />
       )}
+      <Atmosphere radius={planet.radius} />
     </group>
   );
 }

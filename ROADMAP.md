@@ -58,9 +58,9 @@ Entre deux vidéos : des micro-posts (un avant/après de 10 s) pour garder le ry
 
 ## Partie 6 : L'atmosphère
 
-- [ ] Diffusion de Rayleigh (ciel bleu)
-- [ ] Diffusion de Mie (halo, couchers de soleil orange)
-- [ ] Halo vu de l'espace
+- [x] Diffusion de Rayleigh (ciel bleu)
+- [x] Diffusion de Mie (halo, couchers de soleil orange)
+- [x] Halo vu de l'espace
 - [ ] 🎬 **Vidéo 6** : « Pourquoi le ciel est bleu, recodé »
 
 ## Partie 7 : Les nuages
