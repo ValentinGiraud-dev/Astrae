@@ -1,5 +1,7 @@
+import { SUN_POSITION } from "./lighting";
+
 function Sun() {
-  return <directionalLight position={[10, 10, 10]} intensity={10} />;
+  return <directionalLight position={SUN_POSITION} intensity={10} />;
 }
 
 export default Sun;
